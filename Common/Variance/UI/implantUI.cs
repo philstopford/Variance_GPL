@@ -352,6 +352,15 @@ public partial class MainForm
         commonVars.getImplantSimulationSettings().setValue(EntropySettings.properties_i.nCases, Convert.ToInt32(num_implantNumOfCases.Value));
         commonVars.getImplantSimulationSettings().setValue(EntropySettings.properties_i.cSeg, Convert.ToInt32(num_implantCornerSegments.Value));
 
+        if (comboBox_implantSamplers.SelectedIndex >= 0)
+        {
+            commonVars.getImplantSimulationSettings().setValue(EntropySettings.properties_i.samplingMethod, comboBox_implantSamplers.SelectedIndex);
+        }
+        if (comboBox_implantRNG.SelectedIndex >= 0)
+        {
+            commonVars.getImplantSimulationSettings().setValue(EntropySettings.properties_i.rngType, comboBox_implantRNG.SelectedIndex);
+        }
+
         if ((bool)checkBox_CSV_implant.Checked!)
         {
             commonVars.getImplantSettings_nonSim().setInt(EntropySettings_nonSim.properties_i.csv, 1);

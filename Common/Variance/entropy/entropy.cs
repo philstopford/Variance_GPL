@@ -234,8 +234,11 @@ public partial class Entropy
                 }
             }
 
-            lastSimResultsOverview = "x: " + implantResultPackage.getValue(SimResultPackage.Properties.mean, 0).ToString("0.##");
-            if (!implantResultPackage.nonGaussianInput)
+            implantResultPackage.getMeanAndStdDev();
+            lastSimResultsOverview = implantResultPackage.implant_results_count == 0
+                ? "No valid implant results"
+                : "x: " + implantResultPackage.getValue(SimResultPackage.Properties.mean, 0).ToString("0.##");
+            if (implantResultPackage.implant_results_count > 0 && !implantResultPackage.nonGaussianInput)
             {
                 lastSimResultsOverview += ", s: " + implantResultPackage.getValue(SimResultPackage.Properties.stdDev, 0).ToString("0.##");
             }

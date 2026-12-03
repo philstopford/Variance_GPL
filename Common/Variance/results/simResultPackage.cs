@@ -363,6 +363,11 @@ public class SimResultPackage : IDisposable
 
     private void pAdd(int index, Results_implant newResult)
     {
+        if (newResult == null || !newResult.isValid())
+        {
+            return;
+        }
+
         if (previewLock.TryEnterWriteLock(TimeSpan.FromMilliseconds(1)))
         {
             try
@@ -526,7 +531,7 @@ public class SimResultPackage : IDisposable
                 k++;
             }
 
-            stdDevValues[i] = Math.Sqrt(s / (k - 2));
+            stdDevValues[i] = numberOfValues[i] > 1 ? Math.Sqrt(s / (k - 2)) : 0;
         }
     }
 
@@ -544,30 +549,20 @@ public class SimResultPackage : IDisposable
 
     private string pGetMeanAndStdDev()
     {
-        meanStdLock.EnterReadLock();
+        meanStdLock.EnterWriteLock();
+        cleavedResultLock.EnterReadLock();
         try
         {
-            string[] tempString = [""];
-
-            if (lastResult != null)
-            {
-                tempString = lastResult.getResult().Split(csvSeparator);
-            }
-            if (lastResult_implant != null)
-            {
-                tempString = lastResult_implant.getResult().Split(csvSeparator);
-            }
-            
+            setMeanAndStdDev();
             var sb = new StringBuilder(256); // Pre-allocate reasonable capacity
             for (int k = 0; k < meanValues.Length; k++)
             {
-                setMeanAndStdDev();
                 if (k > 0)
                 {
                     sb.Append(',');
                 }
                 // Need to handle N/A cases.
-                if (tempString[k] == "N/A")
+                if (numberOfValues[k] == 0)
                 {
                     sb.Append("N/A");
                 }
@@ -591,7 +586,8 @@ public class SimResultPackage : IDisposable
         }
         finally
         {
-            meanStdLock.ExitReadLock();
+            cleavedResultLock.ExitReadLock();
+            meanStdLock.ExitWriteLock();
         }
     }
 

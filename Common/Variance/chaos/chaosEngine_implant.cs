@@ -128,6 +128,8 @@ internal class ChaosEngine_implant
             mls.setDecimal(EntropyLayerSettings.properties_decimal.oCR, Convert.ToDecimal(implantCalcSettings.getDouble(EntropyImplantSettings.properties_d.cRR) + implantCalcSettings.getDouble(EntropyImplantSettings.properties_d.cV) * chaosSettings.getValue(ChaosSettings_implant.Properties.resistTopCRRVar)));
             mls.setInt(EntropyLayerSettings.properties_i.posIndex, (int)ShapeSettings.subShapeLocations.C);
             mls.setInt(EntropyLayerSettings.properties_i.enabled, 1);
+            // Force legacy corner rounding.
+            mls.setInt(EntropyLayerSettings.properties_i.legacyRounding, 1);
             implant_MLS.Add(mls);
 
             // To permit random variations at a later date.
@@ -223,126 +225,55 @@ internal class ChaosEngine_implant
             // Clockwise spin.
             points = GeoWrangler.clockwise(points);
 
-            // We can now get our tangent extraction sorted out.
-            int nomPtIndex = -1;
-            double nomXIntercept = 0;
-            double nomYIntercept = 0;
+            // Find the supporting tangent parallel to the implant direction. For a polygon,
+            // its contact is a vertex (or a whole facet); every contour point must lie below it.
+            double tilt = implantCalcSettings.getDouble(EntropyImplantSettings.properties_d.tilt);
+            double twist = implantCalcSettings.getDouble(EntropyImplantSettings.properties_d.twist);
+            double tiltVariation = implantCalcSettings.getDouble(EntropyImplantSettings.properties_d.tiltV);
+            double twistVariation = implantCalcSettings.getDouble(EntropyImplantSettings.properties_d.twistV);
 
-            int minPtIndex = -1;
-            double minXIntercept = 0;
-            double minYIntercept = 0;
-
-            int maxPtIndex = -1;
-            double maxXIntercept = 0;
-            double maxYIntercept = 0
-                ;
-            // Reverse walk due to 0 angle shadowing occuring at the resist edge.
-            for (int pt = points.Count - 3; pt > 1; pt--)
+            (double x, double y, double startX) Project(double tiltDegrees, double twistDegrees)
             {
-                double deltaY = points[pt + 1].y - points[pt].y;
-                double deltaX = points[pt + 1].x - points[pt].x;
-
-                // A zero deltaX breaks the gradient calculation because it results in infinity.
-                // Instead, set an arbitrary small value.
-                // We also clamp for negative values as there is no prospect of negative shadowing.
-                if (deltaX <= 0)
+                // Preserve the implant model's projected-angle convention.
+                double angle = Utils.toRadians(Math.Clamp(tiltDegrees, 0, 90) *
+                    Math.Cos(Utils.toRadians(Math.Clamp(twistDegrees, 0, 90))));
+                double nx = Math.Cos(angle), ny = Math.Sin(angle);
+                double support = double.NegativeInfinity;
+                double contactHeight = 0;
+                foreach (PointD point in points)
                 {
-                    deltaX = 1E-9;
+                    double candidate = nx * point.x + ny * point.y;
+                    if (candidate > support || (candidate == support && point.y > contactHeight))
+                    {
+                        support = candidate;
+                        contactHeight = point.y;
+                    }
                 }
+                double groundX = support / nx;
+                // Vertical incidence has no finite Y-axis intercept. Draw its vertical tangent
+                // from the contour instead. Other angles use the actual axis intercept, not
+                // the height of the contact point.
+                return ny < 1e-14 ? (groundX, contactHeight, groundX) : (groundX, support / ny, 0);
+            }
 
-                // Flip the sign - we're walking backwards, but want the positive change. Doing it this way made the code easier to understand.
-                deltaX *= -1;
-                deltaY *= -1;
-
-                // retrieve our angle for the line segment. 0 is vertical; 90 would be parallel to surface.
-                // angle is negative as we're walking down the resist profile.
-                double angle = Utils.toDegrees(Math.Atan(deltaY / deltaX));
-
-                // Line parameters.
-                double m = deltaY / deltaX;
-                double c_ = points[pt].y - m * points[pt].x;
-
-                if (chaosSettings.isPreview())
-                {
-                    // X intersect : y = mx + c and so we need to solve for y = 0, i.e. mx = -c
-                    double twistAngle = implantCalcSettings.getDouble(EntropyImplantSettings.properties_d.twist) + implantCalcSettings.getDouble(EntropyImplantSettings.properties_d.twistV);
-                    if (twistAngle > 90)
-                    {
-                        twistAngle = 90.0f;
-                    }
-                    double tiltAngle = implantCalcSettings.getDouble(EntropyImplantSettings.properties_d.tilt) - implantCalcSettings.getDouble(EntropyImplantSettings.properties_d.tiltV);
-                    if (tiltAngle < 0)
-                    {
-                        tiltAngle = 0.0f;
-                    }
-                    if (minPtIndex == -1 && angle + 90.0f >= Convert.ToDouble(tiltAngle) * Math.Cos(Utils.toRadians(twistAngle)))
-                    {
-                        minPtIndex = pt;
-                        minXIntercept = -c_ / m;
-                        minYIntercept = c_;
-                    }
-
-                    if (minPtIndex != -1 && nomPtIndex == -1 && angle + 90.0f >= Convert.ToDouble(implantCalcSettings.getDouble(EntropyImplantSettings.properties_d.tilt)) * Math.Cos(Utils.toRadians(implantCalcSettings.getDouble(EntropyImplantSettings.properties_d.twist))))
-                    {
-                        nomPtIndex = pt;
-                        nomXIntercept = -c_ / m;
-                        nomYIntercept = c_;
-                    }
-
-                    tiltAngle = implantCalcSettings.getDouble(EntropyImplantSettings.properties_d.tilt) + implantCalcSettings.getDouble(EntropyImplantSettings.properties_d.tiltV);
-                    if (tiltAngle > 90)
-                    {
-                        tiltAngle = 90.0f;
-                    }
-
-                    if (nomPtIndex == -1 || maxPtIndex != -1 || !(angle + 90.0f >= Convert.ToDouble(tiltAngle) *
-                            Math.Cos(Utils.toRadians(
-                                implantCalcSettings.getDouble(EntropyImplantSettings.properties_d.twist)))))
-                    {
-                        continue;
-                    }
-
-                    maxPtIndex = pt;
-                    maxXIntercept = -c_ / m;
-                    maxYIntercept = c_;
-                }
-                else
-                {
-                    double tiltAngle_3sigmaVar = implantCalcSettings.getDouble(EntropyImplantSettings.properties_d.tilt) + chaosSettings.getValue(ChaosSettings_implant.Properties.tiltVar) * implantCalcSettings.getDouble(EntropyImplantSettings.properties_d.tiltV);
-                    if (tiltAngle_3sigmaVar < 0)
-                    {
-                        tiltAngle_3sigmaVar = 0.0f;
-                    }
-                    if (tiltAngle_3sigmaVar > 90)
-                    {
-                        tiltAngle_3sigmaVar = 90.0f;
-                    }
-                    double twistAngle_3sigmaVar = implantCalcSettings.getDouble(EntropyImplantSettings.properties_d.twist) + chaosSettings.getValue(ChaosSettings_implant.Properties.twistVar) * implantCalcSettings.getDouble(EntropyImplantSettings.properties_d.twistV);
-                    if (twistAngle_3sigmaVar < 0)
-                    {
-                        twistAngle_3sigmaVar = 0.0f;
-                    }
-                    if (twistAngle_3sigmaVar > 90)
-                    {
-                        twistAngle_3sigmaVar = 90.0f;
-                    }
-
-                    // X intersect : y = mx + c and so we need to solve for y = 0, i.e. mx = -c
-                    if (!(angle + 90.0f >=
-                          Convert.ToDouble(tiltAngle_3sigmaVar) * Math.Cos(Utils.toRadians(twistAngle_3sigmaVar))))
-                    {
-                        continue;
-                    }
-
-                    nomXIntercept = -c_ / m;
-                    nomYIntercept = c_;
-                    break;
-                }
+            double nomXIntercept, nomYIntercept, nomStartX;
+            double minXIntercept = 0, minYIntercept = 0, minStartX = 0, maxXIntercept = 0, maxYIntercept = 0, maxStartX = 0;
+            if (chaosSettings.isPreview())
+            {
+                (nomXIntercept, nomYIntercept, nomStartX) = Project(tilt, twist);
+                (minXIntercept, minYIntercept, minStartX) = Project(tilt - tiltVariation, twist + twistVariation);
+                (maxXIntercept, maxYIntercept, maxStartX) = Project(tilt + tiltVariation, twist - twistVariation);
+            }
+            else
+            {
+                (nomXIntercept, nomYIntercept, nomStartX) = Project(
+                    tilt + chaosSettings.getValue(ChaosSettings_implant.Properties.tiltVar) * tiltVariation,
+                    twist + chaosSettings.getValue(ChaosSettings_implant.Properties.twistVar) * twistVariation);
             }
 
             // Get our shadow line (polys) sorted out.
             shadow = Helper.initedPathD(4);
-            shadow[0] = new PointD(0.0f, nomYIntercept);
+            shadow[0] = new PointD(nomStartX, nomYIntercept);
             shadow[1] = new PointD(nomXIntercept, 0.0f);
             shadow[2] = new PointD(shadow[1].x, shadow[1].y);
             shadow[3] = new PointD(shadow[0].x, shadow[0].y);
@@ -362,12 +293,12 @@ internal class ChaosEngine_implant
 
             if (chaosSettings.isPreview())
             {
-                minShadow[0] = new PointD(0.0f, minYIntercept);
+                minShadow[0] = new PointD(minStartX, minYIntercept);
                 minShadow[1] = new PointD(minXIntercept, 0.0f);
                 minShadow[2] = new PointD(minShadow[1].x, minShadow[1].y);
                 minShadow[3] = new PointD(minShadow[0].x, minShadow[0].y);
 
-                maxShadow[0] = new PointD(0.0f, maxYIntercept);
+                maxShadow[0] = new PointD(maxStartX, maxYIntercept);
                 maxShadow[1] = new PointD(maxXIntercept, 0.0f);
                 maxShadow[2] = new PointD(maxShadow[1].x, maxShadow[1].y);
                 maxShadow[3] = new PointD(maxShadow[0].x, maxShadow[0].y);

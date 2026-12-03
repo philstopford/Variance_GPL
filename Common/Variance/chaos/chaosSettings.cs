@@ -41,6 +41,7 @@ public class ChaosSettings
     private int[] LWR2Seed;
     private bool previewMode;
     private bool customRNGMapping;
+    private System.Func<int, Properties, double> quasiRandomValue;
 
     public bool getPreviewMode()
     {
@@ -345,6 +346,19 @@ public class ChaosSettings
         pChaosSettings(previewMode_, listOfSettings, simSettings);
     }
 
+    internal ChaosSettings(bool previewMode_, List<EntropyLayerSettings> listOfSettings, EntropySettings simSettings,
+        System.Func<int, Properties, double> quasiRandomValue)
+    {
+        this.quasiRandomValue = quasiRandomValue;
+        pChaosSettings(previewMode_, listOfSettings, simSettings);
+        this.quasiRandomValue = null;
+    }
+
+    private double gaussian(int layer, Properties property, EntropySettings settings)
+    {
+        return quasiRandomValue == null ? UtilityFuncs.getGaussianRandomNumber3(settings) : quasiRandomValue(layer, property);
+    }
+
     private void pChaosSettings(bool previewMode_, List<EntropyLayerSettings> listOfSettings, EntropySettings simSettings) // set to true for preview; else we run with random inputs
     {
         customRNGMapping = false;
@@ -402,7 +416,7 @@ public class ChaosSettings
                     }
                     else
                     {
-                        overlayX[i] = UtilityFuncs.getGaussianRandomNumber3(simSettings);
+                        overlayX[i] = gaussian(i, Properties.overlayX, simSettings);
                     }
                     if (rngCheck(listOfSettings[i].getString(EntropyLayerSettings.properties_s.yOL_RNG)))
                     {
@@ -411,12 +425,12 @@ public class ChaosSettings
                     }
                     else
                     {
-                        overlayY[i] = UtilityFuncs.getGaussianRandomNumber3(simSettings);
+                        overlayY[i] = gaussian(i, Properties.overlayY, simSettings);
                     }
-                    hTipBiasType[i] = UtilityFuncs.getGaussianRandomNumber3(simSettings);
-                    vTipBiasType[i] = UtilityFuncs.getGaussianRandomNumber3(simSettings);
+                    hTipBiasType[i] = gaussian(i, Properties.hTipBiasType, simSettings);
+                    vTipBiasType[i] = gaussian(i, Properties.vTipBiasType, simSettings);
 
-                    horTipBiasVar[i] = UtilityFuncs.getGaussianRandomNumber3(simSettings);
+                    horTipBiasVar[i] = gaussian(i, Properties.hTipBiasVar, simSettings);
                     // Need to pay attention to sign here, to pull the right custom equation.
                     if (hTipBiasType[i] < 0.5 && rngCheck(listOfSettings[i].getString(EntropyLayerSettings.properties_s.hTipNVar_RNG)))
                     {
@@ -429,7 +443,7 @@ public class ChaosSettings
                         horTipBiasVar[i] = UtilityFuncs.getCustomMappedRandomNumber(listOfSettings[i].getString(EntropyLayerSettings.properties_s.hTipPVar_RNG), simSettings);
                     }
 
-                    verTipBiasVar[i] = UtilityFuncs.getGaussianRandomNumber3(simSettings);
+                    verTipBiasVar[i] = gaussian(i, Properties.vTipBiasVar, simSettings);
                     // Need to pay attention to sign here, to pull the right custom equation.
                     if (vTipBiasType[i] < 0.5 && rngCheck(listOfSettings[i].getString(EntropyLayerSettings.properties_s.vTipNVar_RNG)))
                     {
@@ -448,7 +462,7 @@ public class ChaosSettings
                     }
                     else
                     {
-                        iCVar[i] = UtilityFuncs.getGaussianRandomNumber3(simSettings);
+                        iCVar[i] = gaussian(i, Properties.icVar, simSettings);
                     }
 
                     if (rngCheck(listOfSettings[i].getString(EntropyLayerSettings.properties_s.oCV_RNG)))
@@ -458,7 +472,7 @@ public class ChaosSettings
                     }
                     else
                     {
-                        oCVar[i] = UtilityFuncs.getGaussianRandomNumber3(simSettings);
+                        oCVar[i] = gaussian(i, Properties.ocVar, simSettings);
                     }
 
                     if (rngCheck(listOfSettings[i].getString(EntropyLayerSettings.properties_s.lwr_RNG)))
@@ -468,7 +482,7 @@ public class ChaosSettings
                     }
                     else
                     {
-                        LWRVar[i] = UtilityFuncs.getGaussianRandomNumber3(simSettings);
+                        LWRVar[i] = gaussian(i, Properties.LWRVar, simSettings);
                     }
 
                     if (rngCheck(listOfSettings[i].getString(EntropyLayerSettings.properties_s.lwr2_RNG)))
@@ -478,7 +492,7 @@ public class ChaosSettings
                     }
                     else
                     {
-                        LWR2Var[i] = UtilityFuncs.getGaussianRandomNumber3(simSettings);
+                        LWR2Var[i] = gaussian(i, Properties.LWR2Var, simSettings);
                     }
 
                     if (rngCheck(listOfSettings[i].getString(EntropyLayerSettings.properties_s.sCDU_RNG)))
@@ -488,7 +502,7 @@ public class ChaosSettings
                     }
                     else
                     {
-                        CDUSVar[i] = UtilityFuncs.getGaussianRandomNumber3(simSettings);
+                        CDUSVar[i] = gaussian(i, Properties.CDUSVar, simSettings);
                     }
 
                     // Note that the TVar will be matched to SVar if the simulation settings call for these to be linked.
@@ -499,7 +513,7 @@ public class ChaosSettings
                     }
                     else
                     {
-                        CDUTVar[i] = UtilityFuncs.getGaussianRandomNumber3(simSettings);
+                        CDUTVar[i] = gaussian(i, Properties.CDUTVar, simSettings);
                     }
 
                     if (rngCheck(listOfSettings[i].getString(EntropyLayerSettings.properties_s.wobble_RNG)))
@@ -509,7 +523,7 @@ public class ChaosSettings
                     }
                     else
                     {
-                        wobbleVar[i] = UtilityFuncs.getGaussianRandomNumber3(simSettings);
+                        wobbleVar[i] = gaussian(i, Properties.wobbleVar, simSettings);
                     }
 
                     LWRSeed[i] = UtilityFuncs.getRandomInt(simSettings);

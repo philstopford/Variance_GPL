@@ -52,7 +52,7 @@ internal static class QuasiRandomSampler
                 double stratifiedU = intervalStart + u * (intervalEnd - intervalStart);
                 
                 // Convert uniform to Gaussian using inverse normal CDF
-                stratifiedSamples[dim, i] = InverseNormalCDF(stratifiedU);
+                stratifiedSamples[dim, i] = InverseNormalCDF(Math.Clamp(stratifiedU, 1e-15, 1 - 1e-15));
             }
         }
 
@@ -64,7 +64,7 @@ internal static class QuasiRandomSampler
     /// Sobol sequences are quasi-random low-discrepancy sequences that provide excellent 
     /// space-filling properties for high-dimensional integration and sampling.
     /// </summary>
-    /// <param name="dimensions">Number of parameter dimensions (max 128)</param>
+    /// <param name="dimensions">Number of parameter dimensions (max 256)</param>
     /// <param name="sampleCount">Number of samples to generate</param>
     /// <returns>2D array where [dimension, sample] contains the Gaussian-distributed Sobol value</returns>
     public static double[,] GenerateSobolSamples(int dimensions, int sampleCount)
@@ -76,15 +76,13 @@ internal static class QuasiRandomSampler
         
         double[,] sobolSamples = new double[dimensions, sampleCount];
         
-        // Initialize Sobol state for each dimension
-        uint[] sobolState = new uint[dimensions];
-        
+        // Skip the all-zero point before the Gaussian transform.
         for (int sample = 0; sample < sampleCount; sample++)
         {
             for (int dim = 0; dim < dimensions; dim++)
             {
                 // Generate next Sobol number for this dimension
-                double uniformValue = GetNextSobolNumber(dim, sample, ref sobolState);
+                double uniformValue = GetNextSobolNumber(dim, sample + 1);
                 
                 // Convert uniform [0,1] to Gaussian using inverse normal CDF
                 sobolSamples[dim, sample] = InverseNormalCDF(uniformValue);
@@ -148,14 +146,14 @@ internal static class QuasiRandomSampler
     }
 
     // Sobol sequence constants and implementation
-    private const int MaxSobolDimensions = 128;
+    private const int MaxSobolDimensions = 256;
     
-    // Direction numbers for Sobol sequences (first 128 dimensions)
+    // Direction numbers for Sobol sequences (first 256 dimensions)
     // These are the standard direction numbers from Bratley and Fox, extended using primitive polynomials
     private static readonly uint[,] SobolDirectionNumbers = InitializeSobolDirectionNumbers();
 
     /// <summary>
-    /// Initialize the Sobol direction numbers for 128 dimensions using a combination of 
+    /// Initialize the Sobol direction numbers for 256 dimensions using a combination of
     /// standard values and mathematically generated extensions.
     /// </summary>
     /// <returns>2D array of direction numbers [dimension, bit]</returns>
@@ -215,43 +213,58 @@ internal static class QuasiRandomSampler
             {1, 1, 5, 3, 29, 11, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0}
         };
         
-        // Copy the first 40 standard dimensions
-        for (int dim = 0; dim < Math.Min(40, MaxSobolDimensions); dim++)
+        // A primitive polynomial for each dimension gives a full-period Sobol recurrence.
+        // Enumerate them in increasing order; x is primitive when repeated multiplication
+        // visits every nonzero field element before returning to one.
+        int polynomial = 3;
+        for (int bit = 0; bit < 32; bit++)
+            directionNumbers[0, bit] = 1u << (31 - bit);
+
+        for (int dim = 1; dim < MaxSobolDimensions; dim++)
         {
-            for (int bit = 0; bit < 32; bit++)
+            int degree;
+            while (true)
             {
-                directionNumbers[dim, bit] = standardDirections[dim, bit];
+                degree = System.Numerics.BitOperations.Log2((uint)polynomial);
+                int value = 1;
+                int period = 0;
+                do
+                {
+                    value <<= 1;
+                    if ((value & (1 << degree)) != 0) value ^= polynomial;
+                    period++;
+                } while (value != 1 && period < (1 << degree) - 1);
+                if (value == 1 && period == (1 << degree) - 1) break;
+                polynomial += 2;
             }
-        }
-        
-        // Generate additional dimensions (40-127) using mathematical extension
-        // Use a simple but valid approach: alternating primitive polynomials with proper initial values
-        uint[] primitivePolynomials = {
-            0x3, 0x7, 0xB, 0xD, 0x13, 0x19, 0x1F, 0x25, 0x2B, 0x2F, 0x35, 0x37, 0x3B, 0x3D, 0x43, 0x47,
-            0x49, 0x4F, 0x53, 0x59, 0x61, 0x65, 0x67, 0x6B, 0x6D, 0x71, 0x73, 0x77, 0x7B, 0x7F, 0x83, 0x89,
-            0x8B, 0x95, 0x97, 0x9B, 0x9D, 0xA1, 0xA3, 0xA9, 0xAB, 0xB1, 0xB3, 0xB7, 0xBD, 0xC1, 0xC5, 0xC7,
-            0xCB, 0xCF, 0xD3, 0xD9, 0xDB, 0xE1, 0xE5, 0xE7, 0xEB, 0xED, 0xF1, 0xF5, 0xF7, 0xFB, 0xFD, 0x103,
-            0x107, 0x109, 0x10F, 0x111, 0x115, 0x119, 0x11B, 0x125, 0x129, 0x12B, 0x12F, 0x131, 0x135, 0x137, 0x139, 0x13D,
-            0x143, 0x145, 0x149, 0x14B, 0x151, 0x153, 0x157, 0x15B, 0x15D, 0x161
-        };
-        
-        for (int dim = 40; dim < MaxSobolDimensions; dim++)
-        {
-            // Use a cycling approach for the primitive polynomials
-            uint poly = primitivePolynomials[(dim - 40) % primitivePolynomials.Length];
-            
-            // Initialize first direction number to 1
-            directionNumbers[dim, 0] = 1;
-            
-            // Generate subsequent direction numbers using a simple recurrence
-            // This provides mathematically valid Sobol sequences, though not necessarily optimal
-            for (int bit = 1; bit < 32; bit++)
+
+            for (int bit = 0; bit < degree; bit++)
             {
-                uint value = (uint)(1 + (dim * 2 + bit) % 1024); // Simple but valid initial values
+                uint seed = dim < 40 ? standardDirections[dim, bit] : 0;
+                if (seed == 0)
+                {
+                    // Deterministic odd initial numerators below 2^(bit+1).
+                    // Vary them by dimension rather than correlating later layers with all-one seeds.
+                    uint hash = unchecked((uint)(dim + 1) * 0x9E3779B9u + (uint)bit * 0x85EBCA6Bu);
+                    hash ^= hash >> 16;
+                    seed = (hash & ((1u << (bit + 1)) - 1)) | 1u;
+                }
+                directionNumbers[dim, bit] = seed << (31 - bit);
+            }
+            for (int bit = degree; bit < 32; bit++)
+            {
+                uint value = directionNumbers[dim, bit - degree];
+                value ^= value >> degree;
+                for (int k = 1; k < degree; k++)
+                {
+                    if ((polynomial & (1 << (degree - k))) != 0)
+                        value ^= directionNumbers[dim, bit - k];
+                }
                 directionNumbers[dim, bit] = value;
             }
+            polynomial += 2;
         }
-        
+
         return directionNumbers;
     }
 
@@ -261,17 +274,10 @@ internal static class QuasiRandomSampler
     /// </summary>
     /// <param name="dimension">The dimension index (0-based)</param>
     /// <param name="sampleIndex">The sample index (0-based)</param>
-    /// <param name="sobolState">State array to maintain between calls</param>
     /// <returns>Uniform random number in [0,1]</returns>
-    private static double GetNextSobolNumber(int dimension, int sampleIndex, ref uint[] sobolState)
+    private static double GetNextSobolNumber(int dimension, int sampleIndex)
     {
-        if (dimension == 0)
-        {
-            // First dimension is simply sampleIndex / (2^32)
-            return (double)sampleIndex / (1L << 32);
-        }
-
-        // For other dimensions, use gray code and direction numbers
+        // Use Gray code and scaled direction numbers for every dimension.
         uint grayCode = (uint)(sampleIndex ^ (sampleIndex >> 1));
         uint sobolNumber = 0;
 
@@ -283,7 +289,8 @@ internal static class QuasiRandomSampler
             }
         }
 
-        return (double)sobolNumber / (1L << 32);
+        // Use the midpoint of each 32-bit cell to avoid infinite Gaussian endpoints.
+        return (sobolNumber + 0.5) / (1L << 32);
     }
 
     /// <summary>

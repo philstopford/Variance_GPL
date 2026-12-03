@@ -25,12 +25,9 @@ internal class Sampler_Geo
 
     private void init(int number, bool previewMode, bool doPASearch, ref CommonVars commonVars)
     {
-        dimensions = ChaosSettings.getDimensions();
         _commonVars = commonVars;
-        if (_commonVars.getSimulationSettings().getValue(EntropySettings.properties_i.linkCDU) == 1)
-        {
-            dimensions -= 3;
-        }
+        // Each layer needs independent dimensions for its continuous variations.
+        dimensions = System.Enum.GetValues<ChaosSettings.Properties>().Length * _commonVars.getListOfSettings().Count;
         sampleCount = number;
         pMode = previewMode;
         paSearch = doPASearch;
@@ -205,23 +202,9 @@ internal class Sampler_Geo
 
     private ChaosSettings generateQuasiRandomSample(double[,] stratifiedSamples, int sampleIndex)
     {
-        // Create a sample using the stratified values instead of random generation
-        // This is a modified version of generateSample() that uses pre-computed quasi-random values
-        
-        ChaosSettings currentJobSettings = new(pMode, _commonVars.getListOfSettings(), _commonVars.getSimulationSettings());
-        
-        // Apply the LHS values to override the random generation
-        // We need to manually set the values using the stratified samples
-        // This requires modifying the ChaosSettings to use our LHS values instead of random ones
-        
-        // For now, create a regular sample and then apply LHS post-processing
-        // This maintains compatibility while implementing proper LHS
-        currentJobSettings = generateSample();
-        
-        if (paSearch)
-        {
-            _commonVars.getPASearch().modifyJobSettings(ref currentJobSettings);
-        }
+        int propertiesPerLayer = System.Enum.GetValues<ChaosSettings.Properties>().Length;
+        ChaosSettings currentJobSettings = new(pMode, _commonVars.getListOfSettings(), _commonVars.getSimulationSettings(),
+            (layer, property) => stratifiedSamples[layer * propertiesPerLayer + (int)property, sampleIndex] / 3.0);
 
         // Massage our CDUTVar if the simulation settings call for the variation to be linked (default)
         if (_commonVars.getSimulationSettings().getValue(EntropySettings.properties_i.linkCDU) == 1)

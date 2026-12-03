@@ -14,10 +14,7 @@ public partial class MainForm
     private void updateImplantPreview()
     {
         // Update the preview configuration.
-        otkVPSettings_implant.polyList.Clear();
-        otkVPSettings_implant.tessPolyList.Clear();
-        otkVPSettings_implant.bgPolyList.Clear();
-        otkVPSettings_implant.lineList.Clear();
+        otkVPSettings_implant.clear();
         // Evaluated resist side. We know there's a single polygon in previewShapes and we know the resist evaluation is the first entry in the resistShapes list.
         otkVPSettings_implant.addPolygon(OVPSettings.convertToClosedPointF(entropyControl.getImplantResultPackage().getImplantPreviewResult().getResistShapes()[0].getPoints()[0]), Color.FromArgb(entropyControl.getImplantResultPackage().getImplantPreviewResult().getResistShapes()[0].getColor().toArgb()), (float)commonVars.getOpacity(CommonVars.opacity_gl.fg), false, 0);
 
@@ -39,9 +36,9 @@ public partial class MainForm
     private void updateImplantSimUIST(bool doPASearch, SimResultPackage resultPackage, string resultString)
     {
         string[] resultTokens = resultString.Split([',']);
-        updateImplantPreview();
         Application.Instance.Invoke(() =>
         {
+            updateImplantPreview();
             vSurface.Invalidate();
             switch (resultTokens.Length)
             {

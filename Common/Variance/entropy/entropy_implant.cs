@@ -79,7 +79,7 @@ public partial class Entropy
                 if (numberOfCases == 1 || currentProgress % sampleRate == 0)
                 {
                     // Update the preview configuration.
-                    if (implantResultPackage.getImplantResult(i).isValid())
+                    if (implantResultPackage.getImplantResult(i)?.isValid() == true)
                     {
                         if (numberOfCases > 1)
                         {
@@ -147,7 +147,8 @@ public partial class Entropy
     private void entropyRunCore_implant_multipleThread(bool previewMode, int numberOfCases)
     {
         setSampler_implant(numberOfCases, previewMode);
-        sampler.sample(true, false);
+        sampler_implant.sample(true);
+        sw.Restart();
 
         const int numberOfResultsFields = 1;
 
@@ -251,7 +252,7 @@ public partial class Entropy
         }
         commonVars.m_timer.Stop();
         commonVars.m_timer.Dispose();
-        implantResultPackage.setRunTime(swTime);
+        implantResultPackage.setRunTime(sw.Elapsed.TotalSeconds);
         sw.Stop();
         sw.Reset();
     }
@@ -316,7 +317,13 @@ public partial class Entropy
 
         if (numberOfCases > 1)
         {
-            implantResultPackage.getMeanAndStdDev();
+            string summary = implantResultPackage.getMeanAndStdDev();
+            // Short runs can finish before the first timer tick. Always publish the
+            // final result and geometry after sampling/evaluation have completed.
+            if (implantResultPackage.getImplantPreviewResult().isValid())
+            {
+                updateImplantSimUIFunc?.Invoke(false, implantResultPackage, summary);
+            }
             updateStatus?.Invoke(lastSimResultsOverview);
         }
 

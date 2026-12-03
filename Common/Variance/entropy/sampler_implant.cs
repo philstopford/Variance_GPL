@@ -164,7 +164,8 @@ internal class Sampler_Implant
             double[] quasiRandomValues = new double[dimensions];
             for (int dim = 0; dim < dimensions; dim++)
             {
-                quasiRandomValues[dim] = stratifiedSamples[dim, i];
+                // Implant variation settings specify three sigma, as in random_gauss3().
+                quasiRandomValues[dim] = stratifiedSamples[dim, i] / 3.0;
             }
 
             // Create ChaosSettings_implant using the quasi-random constructor
